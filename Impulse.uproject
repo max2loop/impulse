@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.9",
+	"Category": "Games",
+	"Description": "",
+	"Modules": [
+		{
+			"Name": "Impulse",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}
