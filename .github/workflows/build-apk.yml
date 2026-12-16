@@ -7,7 +7,7 @@ on:
       - main
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -33,3 +33,9 @@ jobs:
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
+      - name: Publish APK
+        shell: cmd
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-%GITHUB_RUN_NUMBER%" "APK/Android_ASTC/Impulse-arm64.apk" --title "Impulse Build %GITHUB_RUN_NUMBER%"
