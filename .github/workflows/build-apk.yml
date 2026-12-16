@@ -1,0 +1,26 @@
+name: Build Impulse APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: [self-hosted, Windows, X64]
+
+    steps:
+      - name: Build Android APK
+        shell: powershell
+        run: |
+          & "C:\Users\Lavaka\Epic Games\UE_5.9\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun `
+            "-project=C:\Users\Lavaka\Desktop\ImpulseUE 5.9 - 3\Impulse.uproject" `
+            -noP4 -platform=Android -cookflavor=ASTC `
+            -clientconfig=Development -build -cook `
+            -stage -pak -package -archive `
+            "-archivedirectory=C:\ImpulseAPK"
+
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
