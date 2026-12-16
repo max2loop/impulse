@@ -76,6 +76,6 @@ public:
  virtual void DrawHUD() override;
  FVector2D Origins[10]{},Previous[10]{};
  bool Down[10]{},WasFire=false,WasUse=false;
- float LookSpeed=.15f;
+ float LookSpeed=.15f; // Default touch camera sensitivity.
  bool MenuOpen=true, MenuTouchDown=false;
 };
