@@ -15,3 +15,11 @@ jobs:
         shell: cmd
         run: |
           call "C:\Users\Lavaka\Epic Games\UE_5.9\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=C:\Users\Lavaka\Desktop\ImpulseUE 5.9 - 3\Impulse.uproject" -noP4 -platform=Android -cookflavor=ASTC -clientconfig=Development -build -cook -stage -pak -package -archive "-archivedirectory=C:\ImpulseAPK"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Impulse-APK
+          path: C:\ImpulseAPK\Android_ASTC\Impulse-arm64.apk
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
