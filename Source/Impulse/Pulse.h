@@ -78,4 +78,5 @@ public:
  bool Down[10]{},WasFire=false,WasUse=false;
  float LookSpeed=.15f; // Default touch camera sensitivity.
  bool MenuOpen=true, MenuTouchDown=false;
+ bool ShopOpen=false, SettingsOpen=false, HasPlayed=false;
 };
