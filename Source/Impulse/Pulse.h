@@ -31,6 +31,14 @@ public:
  UPROPERTY(Replicated) int32 Slot=0;
  UPROPERTY(Replicated) int32 Health=100;
  UPROPERTY(Replicated) int32 Weapon=4;
+ UPROPERTY(Replicated) uint32 ShotSerial=0;
+ UPROPERTY() USceneComponent* WeaponRoot;
+ UPROPERTY() TArray<UStaticMeshComponent*> WeaponParts;
+ uint32 SeenShot=0;
+ int32 ShownWeapon=-1,TargetWeapon=-1;
+ float ShotAge=2.f,EquipAge=.36f;
+ bool MovingWeapon=false;
+ void AnimateWeapon(float Dt);
  UPROPERTY(Replicated) int32 Money=1000;
  UPROPERTY(Replicated) int32 Owned=48;
  UPROPERTY(Replicated) int32 Ammo=0;

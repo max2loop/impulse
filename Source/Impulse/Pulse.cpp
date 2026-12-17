@@ -1,4 +1,5 @@
 #include "Pulse.h"
+#include "WeaponArt.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -50,7 +51,7 @@ void APulseState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 }
 void APulse::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{
  Super::GetLifetimeReplicatedProps(OutLifetimeProps);
- DOREPLIFETIME(APulse,Slot);DOREPLIFETIME(APulse,Health);DOREPLIFETIME(APulse,Weapon);
+ DOREPLIFETIME(APulse,Slot);DOREPLIFETIME(APulse,Health);DOREPLIFETIME(APulse,Weapon);DOREPLIFETIME(APulse,ShotSerial);
  DOREPLIFETIME(APulse,Money);DOREPLIFETIME(APulse,Owned);DOREPLIFETIME(APulse,Ammo);
  DOREPLIFETIME(APulse,Spare);DOREPLIFETIME(APulse,Loading);DOREPLIFETIME(APulse,Shopping);
  DOREPLIFETIME(APulse,LastHit);DOREPLIFETIME(APulse,HitTime);DOREPLIFETIME(APulse,Bot);DOREPLIFETIME(APulse,Frags);
@@ -75,8 +76,75 @@ APulse::APulse(){
  Part({0,0,11},{32,42,62});Part({0,0,64},{35,38,34});Part({18,0,65},{4,32,12});
  for(int S:{-1,1})Part({0,12.*S,-55},{22,18,65});
  for(int S:{-1,1})Part({17,28.*S,16},{52,13,16});
- Part({46,21,21},{50,9,10});Part({47,17,-16},{45,8,9},true);
- Part({32,17,-23},{10,7,17},true);
+ WeaponRoot=CreateDefaultSubobject<USceneComponent>(TEXT("WeaponPivot"));
+ WeaponRoot->SetupAttachment(GetCapsuleComponent());
+ for(int32 i=0;i<PulseArt::Capacity;++i){
+    auto* C=CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("WeaponBlock%d"),i));
+    C->SetupAttachment(WeaponRoot);
+    C->SetStaticMesh(Cube.Object);
+    C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    C->SetGenerateOverlapEvents(false);
+    C->SetCastShadow(false);
+    C->SetVisibility(false);
+    WeaponParts.Add(C);
+ }
+}
+void APulse::AnimateWeapon(float Dt){
+ using namespace PulseArt;
+ if(GetNetMode()==NM_DedicatedServer||!Health||Weapon<0||Weapon>=6)return;
+ const bool FirstPerson=IsLocallyControlled()&&!Bot;
+ USceneComponent* Parent=FirstPerson?static_cast<USceneComponent*>(Eye):static_cast<USceneComponent*>(GetCapsuleComponent());
+ const bool Reattach=WeaponRoot->GetAttachParent()!=Parent;
+ if(Reattach)WeaponRoot->AttachToComponent(Parent,FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+ bool Changed=ShownWeapon<0;
+ if(Changed)ShownWeapon=Weapon;
+ if(TargetWeapon!=Weapon){
+    TargetWeapon=Weapon;
+    EquipAge=Changed?.36f:0.f;
+    ShotAge=2.f;
+ }
+ EquipAge=FMath::Min(.36f,EquipAge+Dt);
+ ShotAge=FMath::Min(2.f,ShotAge+Dt);
+ if(SeenShot!=ShotSerial){
+    SeenShot=ShotSerial;ShotAge=.025f;EquipAge=.36f;
+ }
+ if(ShownWeapon!=Weapon&&EquipAge>=.18f){ShownWeapon=Weapon;Changed=true;}
+ if(!Changed&&!Reattach&&EquipAge>=.36f&&ShotAge>=1.15f&&Loading<=0&&!MovingWeapon)return;
+ MovingWeapon=EquipAge<.36f||ShotAge<1.15f||Loading>0;
+ const int Id=ShownWeapon;
+ const Pose A=Sample(Id,ShotAge,Loading,EquipAge);
+ const float Slash=Id==5?A.kick:0.f;
+ const float Recoil=Id==5?0.f:A.kick*(Id==2?.48f:Id==1?1.4f:1.f);
+ FVector Pos=FirstPerson?FVector(37,14,-15):FVector(38,19,21);
+ if(Id==4)Pos+=FVector(6,0,2);
+ Pos+=FVector(9*Slash-3*Recoil,-13*Slash-4*A.tilt,4*Slash+2*A.tilt-22*A.drop);
+ FRotator Rot((Id==5?19.:0.)+7*Recoil-48*A.drop+13*A.tilt-28*Slash,
+              (FirstPerson?-6.:0.)-44*Slash+10*A.tilt,(Id==4?-9.:0.)+39*A.tilt+20*A.drop);
+ WeaponRoot->SetRelativeLocationAndRotation(Pos,Rot);
+ const Shape& Model=Models[Id];
+ const FVector Palette[]={{.085,.14,.21},{.025,.04,.055},{.32,.42,.52},{1,.215,.025},{.02,.92,1},{.8,.92,1},{1,.72,.15}};
+ for(int32 i=0;i<WeaponParts.Num();++i){
+    auto* C=WeaponParts[i];
+    if(i>=Model.count){if(Changed)C->SetVisibility(false);continue;}
+    const auto& B=Model.parts[i];
+    if(Changed){
+       C->SetVectorParameterValueOnMaterials(TEXT("Color"),Palette[B.paint]);
+       C->SetRelativeScale3D(FVector(B.length,B.width,B.height)/100.);
+       C->SetVisibility(true);
+    }
+    if(!Changed&&B.motion==Fixed)continue;
+    FVector Offset(B.x,B.y,B.z);
+    switch(B.motion){
+      case Clip: Offset.Z-=12*A.clip;Offset.X-=4*A.clip;break;
+      case Pump: Offset.X-=5*A.cycle;break;
+      case Slide: Offset.X-=2*A.kick;break;
+      case Bolt: Offset.X-=6*A.cycle;break;
+      case Spark: C->SetVisibility(ShotAge<.085f);break;
+      case Arrow: C->SetVisibility(ShotAge>.48f);Offset.X+=10*A.cycle;break;
+      default: break;
+    }
+    C->SetRelativeLocationAndRotation(Offset,FRotator(B.pitch,0,0));
+ }
 }
 void APulse::Mirror(){
  Health=Kit.hp;Weapon=Kit.active;Owned=Kit.mask;Money=Kit.credits;Loading=Kit.reload;
@@ -111,6 +179,7 @@ void APulse::Command_Implementation(int32 Action){
 void APulse::Fire(){
  auto* S=GetWorld()->GetGameState<APulseState>();
  if(!S||!Kit.Use())return;
+ ++ShotSerial;ForceNetUpdate();
  const auto Item=PulseRules::Items[Weapon];
  FVector Start=GetActorLocation()+FVector(0,0,66);
  FVector Dir=Controller?Controller->GetControlRotation().Vector():GetActorForwardVector();
@@ -184,8 +253,7 @@ void APulse::Tick(float Dt){
  Phase+=Dt*GetVelocity().Size2D()*.026;
  const float Swing=FMath::Sin(Phase)*FMath::Min(30.f,float(GetVelocity().Size2D())*.1f);
  Pieces[3]->SetRelativeRotation(FRotator(Swing,0,0));Pieces[4]->SetRelativeRotation(FRotator(-Swing,0,0));
- Pieces[8]->SetRelativeRotation(FRotator(Loading>0?-32:0,0,0));
- Pieces[8]->SetRelativeScale3D(Weapon==4?FVector(.06,.04,.62):FVector(Weapon==5?.27:.46,.075,.09));
+ AnimateWeapon(Dt);
 }
 APulseMode::APulseMode(){
  PrimaryActorTick.bCanEverTick=true;PrimaryActorTick.bStartWithTickEnabled=true;
